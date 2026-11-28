@@ -17,6 +17,8 @@ jobs:
           node-version: 22
       - run: npm run build
       - run: npm test
+      - name: Exercise sign-in and voice review in Chrome
+        run: node test/browser-journey.mjs /usr/bin/google-chrome
       - name: Verify container startup and dashboard
         run: |
           docker compose up --build --wait --wait-timeout 90

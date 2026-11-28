@@ -1,0 +1,80 @@
+#modal.immersive {
+  --panel: #19191a;
+  --line: #504139;
+  --soft: #24211e;
+  --ink: #fff5e9;
+  --muted: #d4c5b5;
+  --orb-color: #ff9e53;
+  --orb-period: 38s;
+  --orb-breathe: 5s;
+  box-sizing: border-box;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(ellipse at 50% 26%, #2e211a 0, #171516 37%, #0c0d10 78%);
+  color: var(--ink);
+  color-scheme: dark;
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1rem, calc((100vw - 44rem) / 2)) max(2rem, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#modal.immersive[open] {
+  animation: bolora-enter .24s ease-out;
+}
+#modal.immersive::backdrop { background: #0c0d10; }
+#modal.immersive h2,#modal.immersive h3 { color: #fff6ea; }
+#modal.immersive small,#modal.immersive label { color: #e2d2c1; }
+#modal.immersive .note {
+  border: 1px solid var(--line);
+  background: #251f1b;
+  color: var(--ink);
+}
+#modal.immersive .tabs { justify-content: center; flex-wrap: wrap; }
+#modal.immersive button { min-height: 44px; }
+#modal.immersive button.primary {
+  color: #26150b;
+  background: #ffc07e;
+  border-color: #ffc07e;
+}
+#modal.immersive :is(input,select,textarea) {
+  border-color: #745d48;
+  background: #1a1919;
+  color: var(--ink);
+}
+#modal.immersive :focus-visible { outline-color: #ffd395; }
+.orb {
+  color: var(--orb-color, #ff9e53);
+  width: min(78vw, 36vh, 22rem);
+  margin: 0 auto;
+  pointer-events: none;
+}
+.orb svg { width: 100%; height: auto; display: block; overflow: visible; }
+.orb-rotation,.orb-tracer,.orb-halo { transform-origin: 160px 148px; }
+.orb-rotation { animation: bolora-orbit var(--orb-period, 38s) linear infinite; }
+.orb-tracer { animation: bolora-orbit calc(var(--orb-period, 38s) * .6) linear infinite reverse; }
+.orb-halo { animation: bolora-breathe var(--orb-breathe, 5s) ease-in-out infinite alternate; }
+#modal[data-phase="activation"] .orb { animation: bolora-wake .45s ease-out; }
+#modal[data-phase="listening"] { --orb-period: 16s; --orb-breathe: 1.6s; }
+#modal[data-phase="processing"] { --orb-period: 5s; --orb-color: #ffe6b3; }
+#modal[data-phase="speaking"] { --orb-period: 20s; --orb-breathe: .55s; }
+#modal[data-phase="clarification"] { --orb-color: #ffdc8c; --orb-period: 44s; }
+#modal[data-phase="confirmation"] { --orb-color: #c8d7b6; --orb-period: 55s; }
+#modal[data-phase="error"] { --orb-color: #edaa9a; }
+#modal[data-phase="error"] .orb * { animation-play-state: paused; }
+#modal[data-phase="waiting"] .orb { opacity: .76; }
+#modal[data-phase="exit"] { animation: bolora-enter .2s ease-in reverse both; }
+@keyframes bolora-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bolora-orbit { to { transform: rotate(360deg); } }
+@keyframes bolora-breathe { from { opacity: .55; transform: scale(.94); } to { opacity: 1; transform: scale(1.06); } }
+@keyframes bolora-wake { 0% { opacity: .3; transform: scale(.94); } 65% { transform: scale(1.02); } }
+@media (max-height: 620px) { .orb { width: min(56vw, 10rem); } }
+@media (prefers-reduced-motion: reduce) {
+  #modal.immersive,#modal.immersive .orb,#modal.immersive .orb * { animation: none; transition: none; }
+}
+body.reduce #modal.immersive,body.reduce #modal.immersive .orb,body.reduce #modal.immersive .orb * { animation: none; transition: none; }

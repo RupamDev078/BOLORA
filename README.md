@@ -2,7 +2,7 @@
 
 Care information that stays with the patient.
 
-Bolora is a voice-first handover prototype for families and home caregivers. It opens with a fictional care circle. Caregivers can speak or type updates, review each extracted observation, keep discrepancies visible, and prepare a shift handover.
+Bolora is a voice-first handover prototype for families and home caregivers. It opens with device-local sign-in. Caregivers can speak or type updates, review each extracted observation, keep discrepancies visible, and prepare a shift handover.
 
 ## Run with Docker
 
@@ -26,16 +26,18 @@ Open **http://localhost:8080**. The browser application in `dist/` is authored a
 
 ## Demonstrate a handover
 
-1. Open the care workspace and review the demo patient and current caregiver.
-2. Choose a language and tap the microphone or select the typed-entry alternative. Use the sample option for a reproducible demonstration.
-3. Try “Ma had breakfast at nine, but I am not sure if she took her medicine.” Review the separate observations and leave the medication uncertain.
-4. Switch caregivers and enter “Ma skipped breakfast.” Inspect both breakfast reports in SenseCheck.
-5. Open the handover for the shift, review the sources, edit the draft and confirm before copying or sharing.
+1. Create a local account, then explicitly create a fictional care profile. Each account starts without a patient or timeline.
+2. Choose a speech language. Select Hey Bolora and enable foreground wake listening, or demonstrate activation without microphone access.
+3. Say “Hey Bolora” and wait for the greeting. Say “Maa had snacks and all evening medications, I guess.” Review the transcript and select SenseCheck.
+4. Choose Speak clarification or Type clarification. Try “Yes, I checked she had it. Also, she must have dinner by 9 and all her medications properly.” Inspect the future instructions and unresolved reference. Specify precisely which event you checked.
+5. Review each status before saving. Open Handover to see reported events, pending actions and unresolved issues.
 
-## Data and limitations
+## Privacy and compatibility
 
-The application keeps care data in the browser on the current origin. The demo supports caregivers taking turns on the same device. A separate device or browser has its own workspace. Use fictional information when presenting or testing. Browser storage is accessible to people with access to that browser profile.
+The account password uses a salted PBKDF2 verifier. Sessions are tab-scoped. Care records are local, unencrypted and keyed by account. This prototype has no cloud identity, recovery or cross-device synchronization. Someone with browser storage access can read or modify records. Older unowned records are never loaded into new accounts. Settings offers a confirmed reset for the signed-in workspace.
 
-Speech recognition depends on browser support, microphone permission, language availability and the browser vendor's speech service. That service may process audio online. Text entry works without microphone access. Wake-word demonstration is explicitly simulated where applicable. SenseCheck uses local rules, can miss ambiguity or contradictions, and retains original caregiver wording for human review.
+Web Speech recognition availability varies by browser, microphone, locale and network. The browser vendor may process audio online. Foreground wake mode looks for recognized English activation words. Dictation then switches to the conversation locale. Exiting, hiding the tab and signing out stop listening. Bolora retains no raw audio. Typed entry works independently.
 
-Bolora supports caregiving communication. It does not provide diagnosis, prescribe treatment or replace medical professionals.
+Language hints use scripts and words in the transcript. Recognition receives a locale before transcription. An incorrect first transcription may require changing the language and retrying. SenseCheck preserves original care text and uses local rules that require caregiver review. Bolora supports communication and does not make medical decisions.
+
+Run `npm run build` and `npm test` for syntax and regression checks. CI also starts the Compose service and requests the app on port 8080.

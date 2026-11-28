@@ -12,23 +12,19 @@ function profile(setup){dialog('<h2>'+(setup?'Welcome to Bolora':'Patient profil
 function editEntry(e){dialog('<h2>'+esc(e.status==='Conflicting'?'Review conflicting reports':'Review care entry')+'</h2><div class="note">'+esc(e.who)+' · '+esc(e.at.replace('T',' '))+'\n'+esc(e.original)+'</div>'+(e.related||[]).map(id=>{let o=db.entries.find(x=>x.id===id);return o?'<div class="note">'+esc(o.who)+' · '+esc(o.at.replace('T',' '))+'\n'+esc(o.original)+'</div>':''}).join('')+'<form id="resolveform" data-id="'+esc(e.id)+'" class="gridform"><label>Reviewed summary<textarea required id="revised">'+esc(e.title)+'</textarea></label><label>Clarification from '+esc(db.active)+'<input required id="clarify"></label><label>Review outcome<select id="outcome">'+['Uncertain','Confirmed','Reported','Pending'].map(v=>opt(v,e.status)).join('')+'</select></label><div class="tabs"><button class="primary">Save review</button>'+cancel()+'</div></form>')}
 function switcher(){dialog('<h2>Current caregiver</h2><div class="gridform">'+db.caregivers.map((c,i)=>btn('choose:'+i,c.name+' · '+c.role,c.name===db.active?'primary':'')).join('')+cancel()+'</div>')}
 function run(action){
+ if(action==='authmode'){makingAccount=!makingAccount;render();return}
+ if(!account)return;
+ if(action==='logout'){logOut();return}
+ if(action==='reset'){dialog('<h2>Clear this workspace?</h2><p>This removes care profiles, entries and preferences for your local account.</p><label>Type RESET<input id="resetword"></label>'+btn('resetconfirm','Clear workspace')+cancel());return}
+ if(action==='resetconfirm'){resetWorkspace();return}
+ if(['voice','wake','type','prepare'].includes(action)&&!db.patient){profile(false);return}
+ if(voiceAction(action))return;
  const [a,id]=action.split(':');let e=db.entries.find(x=>x.id===id);
  switch(a){
  case 'nav':go(id);break;
  case 'more':dialog('<h2>Workspace</h2><div class="gridform">'+routes.map(nav).join('')+cancel()+'</div>');break;
  case 'close':close();break;
  case 'prepare':hand=null;go('Handover');break;
- case 'voice':draft='';low=false;readyVoice();break;
- case 'wake':draft='';low=false;wakeOptions();break;
- case 'wake-live':startWake();break;
- case 'simulate':readyVoice();$('modal').insertAdjacentHTML('afterbegin','<p role="status" class="note">“Hey Bolora” activated in demo mode. Start the microphone or try the sample.</p>');break;
- case 'listen':listen();break;
- case 'stop':if(recognition){recognition.stop();$('heard').textContent='Transcribing…'}break;
- case 'type':draft='';low=false;editor();break;
- case 'sample':draft=T().sample;low=false;editor('Sample statement · Edit it before review.');break;
- case 'backdraft':editor();break;
- case 'analyze':draft=$('draft').value.trim();if(!draft){$('draft').focus();toast('Enter an update first.');break}parts=analyze(draft,detectScript(draft)||db.speech||db.lang,low);if(!parts.length){toast('Enter an observation.');break}review();break;
- case 'commit':commit();break;
  case 'switch':switcher();break;
  case 'choose':db.active=db.caregivers[Number(id)].name;hand=null;save();close();render();break;
  case 'profile':profile(false);break;
@@ -53,18 +49,17 @@ document.addEventListener('change',ev=>{let el=ev.target;
  else return;
  save();render()});
 document.addEventListener('submit',ev=>{ev.preventDefault();let form=ev.target;
+ if(form.id==='authform'){authenticate(form);return}if(!account)return;
  if(form.id==='profileform'){let pn=$('pn').value.trim(),pa=$('pa').value.trim();if(!pn||!pa)return;
  if($('cn')){let name=$('cn').value.trim(),role=$('cr').value.trim();if(!name||!role)return;if(db.demo&&pn===db.patient){toast('Choose a name distinct from the demo patient.');return}db.caregivers=[{name,role}];db.active=name;db.demo=false}
  else for(const e of current())e.patient=pn;
  db.patient=pn;db.about=pa;db.lang=$('plang').value}
  else if(form.id==='addform'){let name=$('cn').value.trim();if(!name||db.caregivers.some(c=>c.name===name)){toast('Choose a distinct caregiver name.');return}db.caregivers.push({name,role:$('cr').value})}
- else if(form.id==='resolveform'){let e=db.entries.find(x=>x.id===form.dataset.id),msg=$('clarify').value.trim(),title=$('revised').value.trim();if(!msg||!title)return;e.title=title;e.resolution=db.active+' · '+now()+' · '+msg;e.status=$('outcome').value;e.reason=''}
+ else if(form.id==='resolveform'){let e=db.entries.find(x=>x.id===form.dataset.id),msg=$('clarify').value.trim(),title=$('revised').value.trim();if(!msg||!title)return;e.history=[...(e.history||[]),{at:new Date().toISOString(),text:db.active+' corrected '+e.title+' → '+title+' · '+msg,language:db.lang}];e.title=title;e.resolution=db.active+' · '+now()+' · '+msg;e.status=$('outcome').value;e.reason=''}
  else return;
- save();hand=null;close();render();toast('Changes saved.')});
-$('modal').addEventListener('close',halt);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&recognition){halt();editor('Listening stopped because the page was hidden.')}});
+ if(!save())return;hand=null;close();render();toast('Changes saved.')});
+$('modal').addEventListener('close',()=>{if(!$('modal').open&&!$('wakebar'))halt()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceSession)close()});
 window.addEventListener('pagehide',halt);
 function route(){const n=Number(location.hash.slice(1));page=routes[n]||'Home';close();render()}
 window.addEventListener('hashchange',route);route();
-
-
