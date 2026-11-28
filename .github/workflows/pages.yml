@@ -28,7 +28,7 @@ jobs:
       - run: npm test
       - name: Verify container startup and dashboard
         run: |
-          docker compose up --build -d
+          docker compose up --build --wait --wait-timeout 90
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8080/ -o /tmp/bolora-index.html
           grep -F '<title>Bolora' /tmp/bolora-index.html
           curl --fail http://localhost:8080/app.js -o /dev/null
