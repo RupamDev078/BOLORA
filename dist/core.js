@@ -203,7 +203,7 @@ function insertEntry(state, e) {
       const prior = instructionKey(other);
       if (prior && prior.key === instruction.key && prior.negative !== instruction.negative) return true;
     }
-    return direction && canConflict(e) && canConflict(other) && disagreementKey(other)?.key === claim.key && disagreementKey(other)?.direction === -claim.direction;
+    return claim && canConflict(e) && canConflict(other) && disagreementKey(other)?.key === claim.key && disagreementKey(other)?.direction === -claim.direction;
   });
   if (conflicts.length) {
     for (const item of conflicts) {
