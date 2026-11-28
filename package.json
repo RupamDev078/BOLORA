@@ -1,0 +1,10 @@
+{
+  "name": "bolora-care-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node --check server.mjs && node --check dist/core.js && node --check dist/lang.js && node --check dist/app.js && node --check dist/actions.js && node --check dist/voice.js",
+    "test": "node --test"
+  }
+}
