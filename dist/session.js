@@ -44,12 +44,13 @@ async function authenticate(form){
  finally{button.disabled=false}
 }
 function logOut(){
+ leaveVoiceAccount();
  close();sessionStorage.removeItem(sessionKey);account=null;db=seed();draft='';parts=[];hand=null;page='Home';
  $('modal').replaceChildren();$('notice').replaceChildren();render();
 }
 function resetWorkspace(){
  if($('resetword').value!=='RESET'){toast('Type RESET to clear your care workspace.');return}
- localStorage.removeItem(careKey());openWorkspace(account);close();hand=null;draft='';parts=[];page='Home';render();toast('Your local care workspace was cleared.');
+ leaveVoiceAccount();localStorage.removeItem(careKey());openWorkspace(account);close();hand=null;draft='';parts=[];page='Home';render();toast('Your local care workspace was cleared.');
 }
 function emptyHome(){
  return title('Welcome, '+account.name,'Your workspace is ready.')+'<section class="card emptycare"><img src="care-art.svg" alt=""><div><h2>Create a care profile</h2><p>Choose who you are caring for before recording your first update.</p>'+btn('profile','Create care profile','primary','team')+'</div></section>';

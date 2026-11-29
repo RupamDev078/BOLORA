@@ -1,160 +1,208 @@
-const engine=new VoiceEngine();
-let voiceSession=null;
-function endVoice(){
- voiceSession=null;
- $('wakebar')?.remove();
- engine.cancel();
- window.speechSynthesis?.cancel();
- $('modal').classList.remove('immersive');
+// The dashboard owns one recognizer. Each asynchronous callback also belongs to
+// one session, so navigation, disabling listening, and logout invalidate it.
+const engine = new VoiceEngine();
+let voiceSession = null;
+let allowedAccount = null;
+let wakePaused = false;
+let resumeTimer = 0;
+let permissionQuery = null;
+
+function eligible() {
+  return !!(account && db.patient && page === 'Home' && $('voicePanel') && !$('modal').open && !document.hidden);
 }
-function freshVoice(immersive=false){
- endVoice();draft='';parts=[];low=false;
- voiceSession={immersive,lang:db.speech||db.lang,last:'',source:'Typed',generation:0,reply:false};
+function endVoice() {
+  clearTimeout(resumeTimer);
+  const old=voiceSession;
+  voiceSession=null;
+  if(old){clearTimeout(old.timer);clearTimeout(old.speechTimer)}
+  engine.cancel();
+  window.speechSynthesis?.cancel();
 }
-function panel(phase,heading,body,controls){
- const s=voiceSession;if(!s)return;
- const modal=$('modal');
- modal.classList.toggle('immersive',s.immersive);
- modal.dataset.phase=phase;
- const live=['listening','waiting'].includes(phase);
- dialog((s.immersive?orbMarkup():'')+'<small role="status">'+esc(phase.toUpperCase())+' · '+(live?'Microphone active':phase==='requesting'?'Microphone requested':'Microphone off')+'</small><h2>'+esc(heading)+'</h2>'+body+'<div class="tabs">'+controls+btn('close',s.immersive?'Exit assistant':T().cancel)+'</div>');
+function leaveVoiceAccount() {
+  endVoice();allowedAccount=null;wakePaused=false;permissionQuery=null;
 }
-function speech(text,after){
- const s=voiceSession;if(!s)return;
- const ticket=++s.generation;s.last=text;s.after=after;
- const synth=window.speechSynthesis;
- synth?.cancel();
- if(!synth||!db.voice){s.after=null;after?.();return}
- const msg=new SpeechSynthesisUtterance(text);
- msg.lang=window.LANGS[s.lang]?.locale||T().locale;
- const modal=$('modal'),phase=modal.dataset.phase;
- msg.onstart=()=>{if(s===voiceSession&&s.generation===ticket){modal.dataset.phase='speaking';const label=modal.querySelector('[role=status]');if(label)label.textContent='Speaking · Microphone off'}};
- const finish=()=>{if(voiceSession!==s||s.generation!==ticket)return;s.generation++;s.after=null;modal.dataset.phase=phase;const label=modal.querySelector('[role=status]');if(label)label.textContent=phase+' · Microphone off';after?.()};
- msg.onend=finish;msg.onerror=finish;synth.speak(msg);
+function newSession(kind) {
+  endVoice();
+  voiceSession={kind,lang:db.speech||db.lang,ctx:newCareConversation(),phase:'idle',prompt:'',error:'',heard:'',typed:'',restarts:0};
+  return voiceSession;
 }
-function greet(){
- const s=voiceSession;s.immersive=true;$('wakebar')?.remove();
- const h=new Date().getHours(),period=h<12?0:h<18?1:2;
- const salutations={en:['Good morning','Good afternoon','Good evening'],bn:['সুপ্রভাত','শুভ অপরাহ্ণ','শুভ সন্ধ্যা'],hi:['सुप्रभात','नमस्कार','शुभ संध्या'],fr:['Bonjour','Bonjour','Bonsoir'],ur:['صبح بخیر','سلام','شام بخیر'],ja:['おはようございます','こんにちは','こんばんは'],mr:['शुभ सकाळ','नमस्कार','शुभ संध्याकाळ'],ta:['காலை வணக்கம்','வணக்கம்','மாலை வணக்கம்'],te:['శుభోదయం','నమస్కారం','శుభ సాయంత్రం']};
- const text=salutations[s.lang][period]+'. '+(s.lang==='en'?'What should I record or keep in mind?':window.LANGS[s.lang].speak);
- panel('activation',text,'',btn('silence','Stop greeting')+btn('type','Type instead'));
- speech(text,()=>{if(s.simulated)editTranscript('Wake activation demonstrated. Type a statement, use the sample or start the microphone.');else capture(false)});
+function voiceRoot(){return '<section id="voicePanel" class="hero" aria-label="Voice assistant"></section>'}
+function paintPanel() {
+  const el=$('voicePanel');if(!el)return;
+  const s=voiceSession,active=s?.kind==='conversation',phase=s?.phase||'idle';
+  el.dataset.phase=phase;el.dataset.active=String(active);
+  const enabled=db.handsFree===true;
+  const waiting=s?.kind==='wake'&&s.listening;
+  const language=s?.lang||db.lang;
+  const status=active?phase+(phase==='listening'?' · Microphone active':''):waiting?'Hands-free on · Microphone active':s?.error?'Microphone paused':enabled?'Hands-free paused':'Hands-free off';
+  const badge='<span class="voice-status" role="status">'+esc(status)+'</span>';
+  const controls=(markup)=>'<div class="voice-controls">'+markup+'</div>';
+  const enable=engine.supported?btn('wake-live',enabled?'Resume hands-free':'Enable hands-free','ghost','wave'):'';
+  const disclosure='When enabled, this dashboard listens for “Hey Bolora” while visible. Your browser may process audio online. Bolora stores no audio. Finishing a conversation saves your report and handover message.';
+  if(!active){
+    const opt=enabled?btn('wake-off','Disable hands-free','ghost'):enable;
+    const disabledReason=!engine.supported?'Speech recognition is unavailable here. Type a care update instead.':!db.patient?'Create a care profile to start recording.':s?.error||'';
+    el.innerHTML=panelWave()+'<div class="eyebrow">'+icon('wave')+' Voice assistant</div>'+badge+'<div class="herotitle">'+(waiting?'Say “Hey Bolora”':'Record a care update')+'</div><p>'+esc(disabledReason||'Speak naturally. Bolora helps you check the details.')+'</p>'+controls((db.patient?btn('voice',T().speak,'','mic')+btn('type',T().type,'ghost','write'):'')+opt+(enabled&&!waiting&&!s?.starting&&db.patient?enable:''))+'<small class="voice-consent">'+esc(disclosure)+'</small>';
+    return;
+  }
+  const records=s.ctx.parts.map(p=>'<li><b>'+esc(p.status)+'</b> · '+esc(p.title)+'</li>').join('');
+  const typing=s.mode==='text'&&phase!=='finished';
+  const ask=s.ctx.stage==='update'?voicePrompt('update',language):voicePrompt(s.ctx.questionKey==='next'?'handoverText':s.ctx.questionKey,language);
+  el.innerHTML=badge+panelWave()+'<h2 class="voice-prompt" aria-live="polite">'+esc(s.error||s.prompt||ask)+'</h2>'+
+   '<p dir="auto" id="heard">'+esc(s.heard)+'</p>'+
+   (typing?'<label>'+esc(voicePrompt('reply',language))+'<textarea id="draft" dir="auto">'+esc(s.typed)+'</textarea></label>':'')+
+   (records?'<details><summary>Care update so far ('+s.ctx.parts.length+')</summary><ul>'+records+'</ul></details>':'')+
+   controls((phase==='finished'?'':s.ctx.stage==='done'?btn('commit','Retry save'):typing?btn('send-turn',voicePrompt('next',language),'primary')+btn('listen','Use microphone'):phase==='error'?btn('listen','Retry microphone'):phase==='listening'?btn('stop',T().stop):phase==='speaking'?btn('silence','Skip spoken response'):'')+
+   (!typing&&phase!=='finished'&&s.ctx.stage!=='done'?btn('type-turn','Type instead','ghost'):'')+
+   (s.ctx.stage==='handover'&&phase!=='finished'?btn('no-message',voicePrompt('skip',language),'ghost'):'')+
+   (phase!=='finished'?btn('voice-exit','Cancel update','ghost'):'')+(enabled?btn('wake-off','Disable hands-free','ghost'):'')); 
 }
-function wakeOptions(){
- freshVoice(false);
- panel('idle','Hands-free mode','<p class="note">With your permission, your browser listens for “Hey Bolora” in this visible tab. Its speech service may send audio off-device. Bolora stores no audio. Exit to turn listening off.</p>',(engine.supported?btn('wake-live','Enable wake listening','primary','mic'):'<p>Speech recognition is unavailable here.</p>')+btn('simulate','Demonstrate wake activation'));
+function mountVoice() {
+  if(!$('voicePanel'))return;
+  paintPanel();
+  if(!eligible()||!db.handsFree||wakePaused||voiceSession||!engine.supported)return;
+  const id=account.id;
+  if(allowedAccount===id){armWake();return}
+  // Restore a saved opt-in only when the browser confirms a standing grant.
+  if(permissionQuery===id)return;
+  permissionQuery=id;
+  navigator.permissions?.query({name:'microphone'}).then(p=>{
+    if(account?.id===id&&db.handsFree&&p.state==='granted'){
+      allowedAccount=id;
+      if(!voiceSession&&eligible()&&!wakePaused)armWake();
+    }
+  }).catch(()=>{});
 }
-function armWake(){
- const s=voiceSession;if(!s||document.hidden)return;
- s.armed=true;
- let triggered=false;
- const indicator=message=>{
-   if($('modal').open){panel(message.startsWith('Listening')?'waiting':'requesting',message,'<p>Keep this tab visible. Exit to disable listening.</p>','');return}
-   let bar=$('wakebar');if(!bar){bar=document.createElement('div');bar.id='wakebar';bar.className='note';$('main').prepend(bar)}
-   bar.innerHTML='<span role="status">'+esc(message)+'</span> '+btn('wake-off','Disable listening');
- };
- indicator('Starting hands-free mode');
- engine.start({locale:'en-IN',continuous:true,onState(state){
-   if(voiceSession===s&&state==='listening')indicator('Listening for “Hey Bolora” · Microphone active');
- },onResult(result){
-   if(!triggered&&result.latestFinal&&/\bhey[ ,]+bolora\b/i.test(result.latest||'')){
-     triggered=true;engine.cancel().then(()=>{if(s===voiceSession)greet()});
-   }
- },onEnd(){if(s===voiceSession&&!triggered&&!document.hidden)setTimeout(()=>{if(s===voiceSession)armWake()},450)},onError(code){if(s===voiceSession)failure(code,true)}});
+function enableWake(){
+  db.handsFree=true;allowedAccount=account.id;wakePaused=false;save();
+  if(eligible())armWake();else paintPanel();
 }
-function failure(code,wake=false){
- const denied=['not-allowed','service-not-allowed'].includes(code);
- const messages={'audio-capture':'No microphone was available. Check the selected input device.','no-speech':'No words were heard. Try again or type your update.',network:'The browser speech service could not connect.',unsupported:'This browser does not provide speech recognition.'};
- const msg=denied?'Allow microphone access in your browser’s site settings, or continue by typing.':messages[code]||'Speech input stopped ('+code+'). Retry or type below.';
- editTranscript(msg,denied?'permission denied':'error',wake);
+function resumeIdle(){
+  endVoice();paintPanel();
+  if(eligible()&&db.handsFree&&allowedAccount===account.id&&!wakePaused)armWake();
 }
-function capture(reply){
- if($('conversationLang'))voiceSession.lang=$('conversationLang').value;
- const s=voiceSession;if(!s)return;
- s.reply=reply;s.source='Speech';s.generation++;window.speechSynthesis?.cancel();
- if(!engine.supported){failure('unsupported');return}
- let heard='',confidenceLow=false;
- panel('requesting','Starting microphone','<p>Your browser may ask permission.</p>','');
- engine.start({locale:window.LANGS[s.lang].locale,continuous:false,onState(state){
+function armWake(previous){
+  if(!eligible()||!db.handsFree||wakePaused)return;
+  const s=previous||newSession('wake');if(s!==voiceSession)return;
+  s.listening=false;s.starting=true;s.error='';paintPanel();
+  let detected=false;
+  const since=Date.now();
+  engine.start({locale:'en-IN',continuous:true,onState(state){
+    if(s!==voiceSession||state!=='listening')return;
+    s.listening=true;s.starting=false;paintPanel();
+  },onResult(result){
+    if(s!==voiceSession||detected||!result.latestFinal)return;
+    const match=result.latest.trim().match(/^hey[\s,]+bolora\b[\s,.!?]*(.*)$/i);
+    if(!match)return;
+    detected=true;
+    engine.cancel().then(released=>{
+      if(s!==voiceSession||!eligible())return;
+      if(!released){wakeError(s,'microphone-busy');return}
+      const update=match[1].replace(/^(?:hey[\s,]+bolora\b[\s,.!?]*)+/i,'').trim();
+      beginConversation('speech',update,result.low);
+    });
+  },onEnd(){if(s===voiceSession&&!detected)restart()},onError(code){
+    if(s!==voiceSession||detected)return;
+    if(code==='no-speech'||code==='aborted'){restart();return}
+    wakeError(s,code);
+  }});
+  function restart(){
+    if(!eligible())return;
+    s.listening=false;s.starting=false;
+    s.restarts=Date.now()-since>60000?1:s.restarts+1;
+    if(s.restarts>3){wakeError(s,'interrupted');return}
+    paintPanel();clearTimeout(s.timer);s.timer=setTimeout(()=>armWake(s),500*2**(s.restarts-1));
+  }
+}
+function errorText(code){
+ return ({'not-allowed':'Microphone permission denied. Allow access in site settings, or type instead.','service-not-allowed':'The browser blocked its speech service. You can type instead.','audio-capture':'No microphone was available. Check the selected input device.','microphone-busy':'The microphone is busy. Retry when it is available.',unsupported:'Speech recognition is unavailable in this browser. Type instead.',interrupted:'The browser interrupted listening repeatedly. Resume when ready.','no-speech':'No speech detected. Retry or type your answer.',network:'Speech service connection failed. Retry or type instead.'})[code]||'Speech input interrupted. Retry or type instead.';
+}
+function wakeError(s,code){
+  wakePaused=true;s.phase='error';s.listening=false;s.starting=false;s.error=errorText(code);engine.cancel();paintPanel();
+}
+function beginConversation(mode,initial='',low=false){
+  const s=newSession('conversation');s.mode=mode;
+  if(mode==='text'){s.phase='clarifying';paintPanel();$('draft')?.focus();return}
+  if(initial){handleTurn(s,initial,low);return}
+  listenTurn(s);
+}
+function listenTurn(s){
+ if(s!==voiceSession||!eligible())return;
+ if(!engine.supported){inputError(s,'unsupported');return}
+ s.mode='speech';s.error='';s.heard='';s.phase='processing';paintPanel();
+ let text='',low=false,final=false;
+ engine.start({locale:window.LANGS[s.lang].locale,onState(state){
    if(s!==voiceSession)return;
-   if(state==='listening')panel('listening',reply?'Listening for clarification':'Listening for your care update','<p id="heard" dir="auto" class="note" aria-live="polite"></p>',btn('stop',T().stop));
-   if(state==='processing'&&$('heard'))$('modal').dataset.phase='processing';
- },onResult(result){
-   heard=result.text;confidenceLow=result.low;if($('heard'))$('heard').textContent=heard;
- },onEnd(){if(s!==voiceSession)return;draft=heard;low=confidenceLow;editTranscript(heard?'Review the transcript before continuing.':'No speech captured. Retry or type your update.')},onError(code){if(s===voiceSession){draft=heard;low=true;failure(code)}}});
+   s.phase=state==='listening'?'listening':'processing';paintPanel();
+ },onResult(r){if(s!==voiceSession)return;text=r.text;low=r.low;final=r.final;s.heard=text;if($('heard'))$('heard').textContent=text;
+   $('voicePanel')?.style.setProperty('--voice-activity',String(Math.min(1,text.length/60)));
+   if(r.final&&text.trim())engine.stop();
+ },onEnd(){
+   if(s!==voiceSession)return;
+   if(!text.trim()){inputError(s,'no-speech');return}
+   const cleaned=text.replace(/^(?:hey[\s,]+bolora\b[\s,.!?]*)+/i,'').trim();
+   if(!cleaned){inputError(s,'no-speech');return}
+   handleTurn(s,cleaned,low||!final);
+ },onError(code){if(s===voiceSession)inputError(s,code)}});
 }
-function editTranscript(msg='',phase='confirmation',wake=false){
- const s=voiceSession;
- panel(phase,s.reply?'Review clarification':T().review,(msg?'<p class="note" role="status">'+esc(msg)+'</p>':'')+'<label>Speech language<select id="conversationLang">'+languages(s.lang)+'</select></label><small>The browser transcribes in this language. Bolora can identify some languages from the resulting text.</small><label>Original wording<textarea dir="auto" id="draft">'+esc(draft)+'</textarea></label>',btn('analyze',s.reply?'Review clarification':'SenseCheck','primary')+btn(wake?'wake-live':'listen','Retry microphone')+(!s.reply?btn('sample','Try sample statement'):''));
+function inputError(s,code){s.phase='error';s.error=errorText(code);s.typed=s.heard;paintPanel()}
+function handleTurn(s,text,low=false){
+ if(s!==voiceSession||!text.trim())return;
+ const lang=detectLanguage(text,s.lang);
+ if(lang.confident&&window.LANGS[lang.language])s.lang=lang.language;
+ s.phase='processing';s.error='';s.heard=text;s.typed='';paintPanel();
+ clearTimeout(s.timer);
+ s.timer=setTimeout(()=>{
+   if(s!==voiceSession)return;
+   applyCareTurn(s.ctx,text,s.lang,low);
+   for(const part of s.ctx.parts)if(!part.source)part.source=s.mode==='speech'?'Speech':'Typed';
+   if(s.ctx.stage==='done'){persistTurn(s);return}
+   s.phase='clarifying';s.prompt=voicePrompt(s.ctx.questionKey==='next'?'handoverText':s.ctx.questionKey,s.lang);paintPanel();
+   if(s.mode==='speech')say(s,s.prompt,()=>listenTurn(s));
+   else $('draft')?.focus();
+ },100);
 }
-function syncDetails(){
- for(const [i,p] of parts.entries()){
-   const el=document.querySelector('[data-detail="'+i+'"]');
-   if(!el)continue;
-   const title=el.value.trim();
-   if(!title){el.focus();return false}
-   const status=document.querySelector('[data-status="'+i+'"]').value;
-   if(p.title!==title||p.status!==status)p.history.push({at:new Date().toISOString(),text:'Caregiver review: '+title+' ['+status+']',language:voiceSession.lang});
-   p.title=title;p.status=status;p.cat=document.querySelector('[data-cat="'+i+'"]').value;
- }
- return true;
+function say(s,text,next){
+ const synth=window.speechSynthesis;
+ if(!db.voice||!synth){next();return}
+ s.after=next;
+ let called=false;
+ const finish=()=>{if(called||s!==voiceSession||s.after!==next)return;called=true;s.after=null;clearTimeout(s.speechTimer);next()};
+ const message=new SpeechSynthesisUtterance(text);message.lang=window.LANGS[s.lang].locale;
+ message.onstart=()=>{if(s===voiceSession&&s.after===next){s.phase='speaking';paintPanel()}};
+ message.onend=finish;message.onerror=finish;
+ s.speechTimer=setTimeout(()=>{if(s===voiceSession&&s.after===next){synth.cancel();finish()}},Math.max(8000,text.length*160));
+ synth.speak(message);
 }
-function reviewParts(){
- const s=voiceSession,flag=parts.find(p=>p.status==='Uncertain'&&p.cat==='Medication')||parts.find(p=>p.status==='Uncertain');
- const question=flag?(s.lang==='en'?flag.reason:window.LANGS[s.lang].question):window.LANGS[s.lang].review;
- const rows=parts.map((p,i)=>'<section class="gridform"><blockquote dir="auto">'+esc(p.original)+'</blockquote><label>Reviewed detail<textarea data-detail="'+i+'" dir="auto">'+esc(p.title)+'</textarea></label><label>Category<select data-cat="'+i+'">'+categories.map(c=>opt(c,p.cat)).join('')+'</select></label><label>Caregiver status<select data-status="'+i+'">'+['Reported','Uncertain','Pending','Confirmed'].map(c=>opt(c,p.status)).join('')+'</select></label></section>').join('');
- panel(flag?'clarification':'confirmation','SenseCheck','<p class="note">'+esc(question)+'</p><small>'+esc(s.languageNote||'')+' · Review each status before saving. Pending means a future action.</small>'+rows,btn('commit',flag?'Save with unresolved details':T().save,'primary')+btn('reply','Speak clarification')+btn('reply-text','Type clarification')+btn('repeat','Repeat response')+btn('silence','Stop speaking'));
- speech(question);
-}
-function commit(){
- if(!voiceSession||!parts.length||!syncDetails())return;
- const s=voiceSession;
- const previous=db.entries;
- db.entries=structuredClone(previous);
- for(const p of parts)insertEntry(db,{...p,source:p.source||s.source,id:crypto.randomUUID(),at:now(),who:db.active,patient:db.patient,shift:db.shift});
- if(!save()){db.entries=previous;return}
- parts=[];hand=null;
- const saved=({bn:'ঠিক আছে, নথিভুক্ত হয়েছে।',hi:'ठीक है, दर्ज हो गया।',mr:'नोंद झाली.',fr:'C’est noté.',ur:'درج کر لیا گیا۔',ta:'பதிவு செய்யப்பட்டது.',te:'నమోదైంది.',ja:'記録しました。'})[s.lang]||'Okay, noted.';
- panel('confirmation',saved,'<p>Saved to the care timeline with the reviewed statuses.</p>','');
- const finish=()=>{if(voiceSession!==s)return;let armed=s.armed;close();page='Care timeline';history.replaceState(null,'','#1');render();if(armed&&!document.hidden){freshVoice(false);armWake()}};
- speech(saved,finish);
- setTimeout(finish,2200);
+function persistTurn(s){
+ if(s.saved||s!==voiceSession)return;
+ const previous=db.entries;db.entries=structuredClone(previous);
+ s.phase='saving';s.error='';paintPanel();
+ for(const p of s.ctx.parts)insertEntry(db,{...p,id:crypto.randomUUID(),at:now(),shift:db.shift,who:db.active,patient:db.patient,source:p.source||(s.mode==='speech'?'Speech':'Typed')});
+ if(!save()){db.entries=previous;s.phase='error';s.error='Could not save this update. Your draft is here for a retry.';paintPanel();return}
+ s.saved=true;hand=null;s.phase='finished';s.prompt=voicePrompt('saved',s.lang);render();
+ const finish=()=>{if(s===voiceSession){s.phase='finished';paintPanel();s.timer=setTimeout(()=>{if(s===voiceSession)resumeIdle()},450)}};
+ if(s.mode==='speech')say(s,s.prompt,finish);else finish();
 }
 function voiceAction(action){
- if(action==='voice'||action==='type'){
-   freshVoice(action==='voice');
-   if(action==='type')editTranscript();
-   else panel('idle',T().speak,'<p class="note">Start to allow microphone access. Your browser may process speech online. Bolora stores no audio.</p>',btn('listen','Start microphone','primary','mic')+btn('type',T().type));
-   return true;
+ if(!['wake','wake-live','wake-off','voice','type','listen','type-turn','send-turn','stop','silence','commit','no-message','voice-exit'].includes(action))return false;
+ if(action==='wake'&&page!=='Home'){go('Home');return true}
+ if(action==='wake'||action==='wake-live'){enableWake();return true}
+ if(action==='wake-off'){db.handsFree=false;wakePaused=true;save();endVoice();paintPanel();return true}
+ if(action==='voice'||action==='type'){if(page!=='Home')go('Home');beginConversation(action==='voice'?'speech':'text');return true}
+ if(action==='voice-exit'){resumeIdle();return true}
+ const s=voiceSession;if(!s||s.kind!=='conversation')return true;
+ if(action==='commit'){if(s.ctx.stage==='done')persistTurn(s);return true}
+ if(action==='stop'){engine.stop();return true}
+ if(action==='silence'){const next=s.after;s.after=null;clearTimeout(s.speechTimer);window.speechSynthesis?.cancel();next?.();return true}
+ if(action==='type-turn'||action==='no-message'){
+   s.after=null;clearTimeout(s.speechTimer);window.speechSynthesis?.cancel();
+   // Detach pending results before accepting a typed answer.
+   engine.cancel();s.mode='text';s.typed=s.phase==='error'||s.phase==='listening'?s.heard:'';s.error='';s.phase='clarifying';paintPanel();
+   if(action==='type-turn'){$('draft')?.focus();return true}
+   handleTurn(s,'No',false);return true;
  }
- if(action==='wake'){wakeOptions();return true}
- if(!voiceSession)return false;
- const s=voiceSession;
- switch(action){
-   case 'wake-off':endVoice();break;
-   case 'wake-live':armWake();break;
-   case 'simulate':s.simulated=true;s.immersive=true;greet();break;
-   case 'listen':capture(s.reply);break;
-   case 'stop':engine.stop();break;
-   case 'silence':{const after=s.after;s.generation++;s.after=null;window.speechSynthesis?.cancel();const label=$('modal').querySelector('[role=status]');if(label)label.textContent='Speech stopped · Microphone off';$('modal').dataset.phase='confirmation';after?.();break}
-   case 'repeat':speech(s.last||T().review);break;
-   case 'sample':draft=s.lang==='en'?'Maa had snacks and all evening medications, I guess.':window.LANGS[s.lang].sample;low=false;s.source='Typed sample';editTranscript();break;
-   case 'reply':case 'reply-text':
-     if(!syncDetails())break;
-     s.reply=true;draft='';low=false;
-     if(action==='reply')capture(true);else{s.source='Typed';editTranscript()}break;
-   case 'analyze':{
-     draft=$('draft').value.trim();if(!draft){$('draft').focus();return true}
-     s.lang=$('conversationLang').value;
-     const identified=detectLanguage(draft,s.lang);
-     if(identified.confident)s.lang=identified.language;
-     s.languageNote=(identified.mixed?'Mixed wording · ':'')+(identified.confident?'Transcript language: ':'Check language: ')+window.LANGS[s.lang].name;
-     parts=s.reply?clarifyParts(parts,draft,s.lang,low):analyze(draft,s.lang,low);
-     for(const p of parts)if(!p.source)p.source=s.source;
-     if(parts.length)reviewParts();break;
-   }
-   case 'commit':commit();break;
-   default:return false;
- }
+ if(action==='listen'){listenTurn(s);return true}
+ if(action==='send-turn'&&$('draft'))handleTurn(s,$('draft').value.trim());
  return true;
 }

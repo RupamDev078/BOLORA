@@ -27,10 +27,10 @@ Open **http://localhost:8080**. The browser application in `dist/` is authored a
 ## Demonstrate a handover
 
 1. Create a local account, then explicitly create a fictional care profile. Each account starts without a patient or timeline.
-2. Choose a speech language. Select Hey Bolora and enable foreground wake listening, or demonstrate activation without microphone access.
-3. Say “Hey Bolora” and wait for the greeting. Say “Maa had snacks and all evening medications, I guess.” Review the transcript and select SenseCheck.
-4. Choose Speak clarification or Type clarification. Try “Yes, I checked she had it. Also, she must have dinner by 9 and all her medications properly.” Inspect the future instructions and unresolved reference. Specify precisely which event you checked.
-5. Review each status before saving. Open Handover to see reported events, pending actions and unresolved issues.
+2. On Home, choose **Enable hands-free** and allow microphone access. The green panel shows when the microphone is active. Say “Hey Bolora” and then your update. Tap to speak and typing work independently.
+3. Try “She has taken the morning medicines on time and completed her breakfast.” Answer the details question, for example “She took two medicines, Paracetamol and Pan D.” The names are recorded as your report.
+4. When asked about the handover, leave an instruction or decline. Bolora saves the conversation, acknowledges it and returns to idle on Home. The next caregiver can review the timeline and prepare a handover.
+5. Disable hands-free in the panel at any time. Bolora pauses listening in hidden tabs, other screens and profile dialogs. The browser controls permission; repeated service interruptions require an explicit retry.
 
 ## Privacy and compatibility
 

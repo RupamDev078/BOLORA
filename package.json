@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "build": "node --check server.mjs && node --check dist/core.js && node --check dist/lang.js && node --check dist/app.js && node --check dist/actions.js && node --check dist/voice.js && node --check dist/session.js && node --check dist/engine.js && node --check dist/orb.js",
+    "build": "node --check server.mjs && node --check dist/core.js && node --check dist/lang.js && node --check dist/app.js && node --check dist/actions.js && node --check dist/voice.js && node --check dist/session.js && node --check dist/engine.js && node --check dist/conversation.js && node --check dist/prompts.js && node --check dist/panel-wave.js",
     "test": "node --test"
   }
 }

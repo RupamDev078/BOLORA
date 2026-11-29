@@ -1,7 +1,7 @@
 function handBody(){
  const items=current().filter(e=>e.at.startsWith(today())&&e.shift===db.shift);
- const groups=[['What happened',e=>['Confirmed','Reported','Completed'].includes(e.status)],['What remains uncertain',e=>['Conflicting','Uncertain'].includes(e.status)],['What needs attention',e=>['Pending','Conflicting','Uncertain'].includes(e.status)],['Important observations',e=>e.cat==='Observation']];
- return groups.map(([title,test])=>({title,value:items.filter(test).map(e=>e.title+' ['+e.status+'] — '+e.who+', '+time(e)).join('\n')||'No entries for this shift.'}));
+ const groups=[['What happened',e=>['Confirmed','Reported','Completed'].includes(e.status)&&e.intent!=='handover note'],['What remains uncertain',e=>['Conflicting','Uncertain'].includes(e.status)],['What needs attention',e=>['Pending','Conflicting','Uncertain'].includes(e.status)||e.intent==='handover note'],['Important observations',e=>e.cat==='Observation']];
+ return groups.map(([title,test])=>({title,value:items.filter(test).map(e=>e.title+' ['+e.status+(e.status==='Pending'&&e.intent?' · '+e.intent:'')+'] — '+e.who+', '+time(e)).join('\n')||'No entries for this shift.'}));
 }
 function handover(){
  if(!hand)hand={sections:handBody(),confirmed:false};
@@ -39,7 +39,7 @@ function run(action){
 async function shareHand(a){const text=handText();try{if(a==='share'&&navigator.share){await navigator.share({title:'Bolora care handover',text});return}if(navigator.clipboard){await navigator.clipboard.writeText(text);toast('Reviewed handover copied.');return}}catch(err){if(err.name==='AbortError')return}
  dialog('<h2>Copy reviewed handover</h2><label>Select and copy this text<textarea readonly id="manualcopy">'+esc(text)+'</textarea></label>'+cancel());$('manualcopy').select()}
 document.addEventListener('click',ev=>{let b=ev.target.closest('[data-a]');if(b)run(b.dataset.a)});
-document.addEventListener('input',ev=>{if(ev.target.id==='search')filter();if(ev.target.dataset.hand!==undefined){hand.sections[Number(ev.target.dataset.hand)].value=ev.target.value;if(hand.confirmed){hand.confirmed=false;const card=ev.target.closest('.card');card.querySelector('.badge').textContent='Draft';card.querySelector('.tabs').innerHTML=btn('confirmhand','Confirm reviewed handover','primary','check')}}});
+document.addEventListener('input',ev=>{if(ev.target.id==='draft'&&voiceSession)voiceSession.typed=ev.target.value;if(ev.target.id==='search')filter();if(ev.target.dataset.hand!==undefined){hand.sections[Number(ev.target.dataset.hand)].value=ev.target.value;if(hand.confirmed){hand.confirmed=false;const card=ev.target.closest('.card');card.querySelector('.badge').textContent='Draft';card.querySelector('.tabs').innerHTML=btn('confirmhand','Confirm reviewed handover','primary','check')}}});
 document.addEventListener('change',ev=>{let el=ev.target;
  if(['date','who','cat','status'].includes(el.id)){filter();return}
  if(['lang','toplang'].includes(el.id))db.lang=el.value;
@@ -58,8 +58,10 @@ document.addEventListener('submit',ev=>{ev.preventDefault();let form=ev.target;
  else if(form.id==='resolveform'){let e=db.entries.find(x=>x.id===form.dataset.id),msg=$('clarify').value.trim(),title=$('revised').value.trim();if(!msg||!title)return;e.history=[...(e.history||[]),{at:new Date().toISOString(),text:db.active+' corrected '+e.title+' → '+title+' · '+msg,language:db.lang}];e.title=title;e.resolution=db.active+' · '+now()+' · '+msg;e.status=$('outcome').value;e.reason=''}
  else return;
  if(!save())return;hand=null;close();render();toast('Changes saved.')});
-$('modal').addEventListener('close',()=>{if(!$('modal').open&&!$('wakebar'))halt()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceSession)close()});
+$('modal').addEventListener('close',()=>{if(!$('modal').open)mountVoice()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){endVoice();paintPanel()}else mountVoice()});
 window.addEventListener('pagehide',halt);
 function route(){const n=Number(location.hash.slice(1));page=routes[n]||'Home';close();render()}
 window.addEventListener('hashchange',route);route();
+
+

@@ -15,21 +15,24 @@ function seed() {
 
 // These rules classify the speaker's wording. Original statements are always retained.
 const medicationWords = /\b(?:medicines?|medications?|meds?|tablets?|pills?|dose|insulin)\b|ওষুধ|ঔষধ|दवा|दवाई|دوائی|دوا|औषध|médicament|薬|மருந்து|మందు/iu;
-const mealWords = /\b(?:snacks?|breakfast|lunch|dinner|meal|ate|food|water|porridge)\b|খাবার|নাশতা|নাস্তা|नाश्ता|खाना|ناشتہ|déjeuner|朝食|朝ごはん|உணவு|అల్పాహారం/iu;
-const uncertainWords = /\b(?:guess|think|may|might|maybe|probably|possibly|unsure|uncertain|unclear|apparently|perhaps|seems?|suppose|believe|not (?:really )?(?:sure|certain)|(?:don't|do not) know)\b|নিশ্চিত ন|হয়তো|মনে হয়|शायद|पता नहीं|यकीन नहीं|یقین نہیں|खात्री नाही|pas sûr|pas certain|わから|分から|தெரிய|తెలియ/iu;
-const plannedWords = /\b(?:please|needs? to|should|remember to|will|must|remind|going to|has to|have to|plan to|tomorrow)\b|করতে হবে|খেতে হবে|देना है|लेना है/iu;
+const mealWords = /\b(?:snacks?|breakfast|lunch|dinner|meal|ate|food|water|porridge)\b|পানি|জল|ভাত|রুটি|ভোজন|খাবার|নাশতা|নাস্তা|पानी|भोजन|दोपहर का खाना|नाश्ता|खाना|ناشتہ|déjeuner|朝食|朝ごはん|உணவு|అల్పాహారం/iu;
+const uncertainWords = /\b(?:guess|think|may|might|maybe|probably|possibly|unsure|uncertain|unclear|apparently|perhaps|seems?|suppose|believe|not (?:(?:really|completely|entirely|quite) )?(?:sure|certain)|(?:don't|do not) know)\b|নিশ্চিত ন|হয়তো|হয়তো|মনে হয়|মনে হয়|জানি না|शायद|पता नहीं|पक्का नहीं|लगता है|यकीन नहीं|یقین نہیں|खात्री नाही|pas sûr|pas certain|わから|分から|தெரிய|తెలియ/iu;
+const plannedWords = /\b(?:please|needs? to|should|remember to|will|must|remind|going to|has to|have to|plan to|tomorrow)\b|করতে হবে|খেতে হবে|দিতে হবে|আগামীকাল|পরের বার|देना है|लेना है|करना है|कल जाना|अगली बार/iu;
 const checkedWords = /\bI (?:personally )?(?:checked|confirmed|verified|saw|gave|administered|witnessed)\b/i;
+const regionalPast = /খে(?:য়|য়)েছে|নে(?:য়|য়)েছে|নি(?:য়|য়)েছে|খেলেন|খেল[।\s.]|করেছেন|করেছে|ঘুমিয়েছেন|ঘুমিয়েছেন|ঘুমিয়েছে|গিয়েছেন|হেঁটেছেন|হেঁটেছে|পান করেছেন|खा(?:या|ई|ए)|पी(?:या|ये)|पिया|(?:ले )?ली(?:ं|ं?|या)?(?:\s|[।.!]|$)|लिया|किया|सोई|सोया|सोए|चली|चला|चले/u;
 const pastAction = /\b(?:took|taken|had|ate|given|gave|administered|skipped|missed|did(?:n't| not) (?:take|eat|have))\b/i;
 const questionStart = /^(?:did|does|do |is |are |was |were |has |have |when |what |how |who |can |could |should |which |whether )/i;
 const references = /\b(?:it|them|that|this)\b/i;
-const timeWords = /\b(?:at|around|morning|afternoon|evening|night|noon|yesterday|today)\b|\d/i;
+const timeWords = /\b(?:at|around|morning|afternoon|evening|night|noon|yesterday|today)\b|সকাল|বিকেল|সন্ধ্যা|রাত|आज|सुबह|शाम|रात|दोपहर|[০-৯०-९\d]/iu;
 const internalDisagreement = /\b(?:took|had|ate)\b[^.!?]*\b(?:and|but)\b[^.!?]*\b(?:did not|didn't|never)\s+(?:take|have|eat)\b|\b(?:did not|didn't|never)\s+(?:take|have|eat)\b[^.!?]*\b(?:and|but)\b[^.!?]*\b(?:took|had|ate)\b/i;
 
 function careCategory(text) {
   if (medicationWords.test(text)) return 'Medication';
   if (mealWords.test(text)) return 'Meals & hydration';
-  if (/\bsleep|slept/i.test(text)) return 'Sleep & rest';
-  if (/\b(?:pain|felt|tired|noticed|symptom)/i.test(text)) return 'Observation';
+  if (/\b(?:appointment|checkup|check-up|follow-up visit)\b|अपॉइंटमेंट|অ্যাপয়েন্টমেন্ট/iu.test(text)) return 'Appointment';
+  if (/\b(?:walk(?:ed|ing)?|mobility|stairs|exercise|bathed|dressed)\b|হাঁট|হেঁট|टहल|चली|चला|चले/iu.test(text)) return 'Daily activity';
+  if (/\bsleep|slept|ঘুম|नींद|सोई|सोया|सोए/iu.test(text)) return 'Sleep & rest';
+  if (/\b(?:pain|felt|tired|noticed|symptom)|ব্যথা|জ্বর|दर्द|बुखार/iu.test(text)) return 'Observation';
   if (plannedWords.test(text)) return 'Task';
   return 'Care note';
 }
@@ -39,7 +42,8 @@ function classifyDetail(title, original, language, low, context = {}) {
   const normalized = title.replace(/[’‘]/g, "'");
   const planned = context.planned || plannedWords.test(normalized) || /^(?:give|take|administer|bring|prepare|offer|avoid|withhold|do not give|don't give)\b/i.test(normalized);
   const uncertain = context.uncertain || uncertainWords.test(normalized) || /\bmust have (?:taken|eaten|had|been)\b/i.test(normalized);
-  const checked = checkedWords.test(normalized) && pastAction.test(normalized);
+  const describesPast = pastAction.test(normalized) || regionalPast.test(normalized);
+  const checked = checkedWords.test(normalized) && describesPast;
   let reason = '';
   let intent = 'report';
   let status = 'Reported';
@@ -62,18 +66,18 @@ function classifyDetail(title, original, language, low, context = {}) {
       : 'Which part did you observe directly, if any?';
   } else if (planned) {
     status = 'Pending';
-    intent = 'instruction';
+    intent = cat === 'Appointment' && !/\b(?:must|should|please|remember|needs? to)\b|হবে|करना है/i.test(normalized) ? 'plan' : 'instruction';
   } else if (references.test(normalized) && cat === 'Care note') {
     reason = 'What does the reference in this report stand for?';
     intent = 'clarification';
   } else if (checked && language === 'en') {
     status = 'Confirmed';
     intent = 'caregiver confirmation';
-  } else if (cat === 'Medication' && !pastAction.test(normalized)) {
+  } else if (cat === 'Medication' && !describesPast) {
     reason = 'What did you observe about the medication?';
   } else if (cat === 'Medication' && !timeWords.test(normalized)) {
     reason = 'When was this reported, if known? You can leave the timing unconfirmed.';
-  } else if (language !== 'en') {
+  } else if (language !== 'en' && !(['bn','hi'].includes(language) && cat !== 'Care note' && describesPast)) {
     reason = 'Please check the original wording and choose the status you can support.';
   }
   if (reason) status = 'Uncertain';
@@ -84,17 +88,24 @@ function analyze(raw, lang = 'en', low = false) {
   const source = String(raw || '');
   const details = [];
   // Avoid splitting decimal doses such as 0.5 mg.
-  const sentences = source.trim().split(/(?<=[.!?])\s+|[।。]|\s*;\s*/u).filter(Boolean);
+  const sentences = source.trim().split(/(?<=[.!?])\s+|[।。]|\s*;\s*|\s+(?:এবং|আর|और)\s+(?=(?:(?:সকালের|দুপুরের|রাতের|তার|সব|सुबह की|अपना|अपनी)\s+)*(?:খাবার|নাশতা|নাস্তা|পানি|জল|ওষুধ|नाश्ता|भोजन|पानी|दवा))/u).filter(Boolean);
   for (const sentence of sentences) {
     const contrast = internalDisagreement.test(sentence.replace(/[’‘]/g, "'"))
       ? [sentence] : sentence.split(/\s+(?:but|however|কিন্তু|তবে|लेकिन|mais|لیکن|पण|ஆனால்|కానీ)\s+|けれど|でも|が、/iu);
     for (const segment of contrast) {
       const clause = segment.trim().replace(/,$/, '');
       if (!clause) continue;
-      const pieces = clause.split(/\s+and\s+(?=(?:(?:all|her|his|their|the|evening|morning|night|blood pressure)\s+)*(?:medications?|medicines?|pills?|tablets?|meds)\b)/i);
-      const context = pieces.length > 1 ? { planned: plannedWords.test(clause), uncertain: uncertainWords.test(clause) } : {};
+      const pieces = internalDisagreement.test(clause.replace(/[’‘]/g, "'")) ? [clause] :
+        clause.split(/\s+and\s+(?=(?:(?:all|her|his|their|the|evening|morning|night|blood pressure)\s+)*(?:medications?|medicines?|pills?|tablets?|meds)\b|(?:she |he |they )?(?:completed|finished|drank|ate|walked|slept|took|had|must|should|will|needs? to|has (?:eaten|taken)|take (?:the |suitable |her |his )?(?:medicines?|medications?))\b)/i);
+      const outerUncertainty = pieces.length > 1 && uncertainWords.test(clause);
+      let previousPlanned = false;
       for (const piece of pieces) {
-        details.push(classifyDetail(piece, source, lang, low, context));
+        const newSubject = /^(?:she|he|they)\b/i.test(piece);
+        const pastEvent = /^(?:completed|finished|drank|ate|walked|slept|took|had)\b/i.test(piece);
+        const context = { planned: previousPlanned && !newSubject && !pastEvent, uncertain: outerUncertainty };
+        const detail = classifyDetail(piece, source, lang, low, context);
+        details.push(detail);
+        previousPlanned = detail.status === 'Pending';
       }
     }
   }
@@ -120,7 +131,7 @@ function clarifyParts(previous, reply, lang = 'en', low = false) {
   const responses = analyze(reply, lang, low);
   for (const response of responses) {
     const waiting = parts.filter(p => p.status === 'Uncertain');
-    if (response.intent === 'instruction' || !waiting.length) {
+    if (response.status === 'Pending' || !waiting.length) {
       parts.push(response);
       continue;
     }
@@ -129,7 +140,7 @@ function clarifyParts(previous, reply, lang = 'en', low = false) {
     const match = candidates.length === 1 && candidates[0];
     const history = { at, text: reply, language: lang };
     if (referenceOnly) {
-      const specific = waiting.length === 1 && parts.filter(p => p.intent !== 'instruction').length === 1 && waiting[0];
+      const specific = waiting.length === 1 && parts.filter(p => p.status !== 'Pending').length === 1 && waiting[0];
       if (specific && specific.cat === 'Medication' && !/\ball\b/i.test(specific.title) &&
           !low && !uncertainWords.test(response.title) && !/\b(?:not|never|didn't|missed|skipped)\b/i.test(specific.title + ' ' + response.title) &&
           checkedWords.test(response.title) && pastAction.test(response.title)) {
@@ -217,3 +228,6 @@ function insertEntry(state, e) {
 }
 
 if (typeof module !== 'undefined') module.exports = { analyze, clarifyParts, seed, insertEntry, polarity };
+
+
+
