@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Bolora</title>
+  <defs>
+    <linearGradient id="petal" x1="0" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffad83"/>
+      <stop offset=".52" stop-color="#e97673"/>
+      <stop offset="1" stop-color="#b74665"/>
+    </linearGradient>
+  </defs>
+  <!-- Two open counters keep the initial legible on transparent surfaces. -->
+  <path fill="url(#petal)" fill-rule="evenodd" d="M17 7h13c11 0 17 5 17 13 0 5-2 8-6 10 7 2 11 6 11 13 0 10-8 15-20 15H17a4 4 0 0 1-4-4V11a4 4 0 0 1 4-4Zm5 8v12h8c5 0 8-2 8-6s-3-6-8-6Zm0 20v15h10c7 0 11-3 11-8 0-4-4-7-11-7Z"/>
+  <!-- Tapered orbit passes behind the far shoulder and across the stem. -->
+  <path fill="#b44e67" d="M49 22c6-5 10-6 12-4 4 5-9 17-25 26C20 53 5 58 2 53c-2-3 1-8 8-14-4 5-6 8-5 10 2 3 15-1 29-9 15-8 27-18 25-20-1-1-4-1-10 2Z"/>
+  <g stroke="#c55366" stroke-width="2.3" stroke-linecap="round">
+    <path d="M26 19v4m4-6v8m4-6v4"/>
+  </g>
+</svg>

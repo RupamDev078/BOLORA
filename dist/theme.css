@@ -1,0 +1,64 @@
+/* Shared colour roles for all existing screens. Layout belongs to the component sheets. */
+:root {
+  color-scheme: light;
+  --canvas: #fff9f4;
+  --voice-gradient: linear-gradient(112deg, #aa5049 0%, #a84b58 48%, #a24870 100%);
+  --sidebar: #fffcf8;
+  --panel: #fffdf9;
+  --soft: #fff0f4;
+  --ink: #242124;
+  --muted: #70666a;
+  --line: #e9dcd7;
+  --field-line: #ae9399;
+  --accent: #994664;
+  --primary-ink: #ffffff;
+  --focus: #99405e;
+  --selection: #ffe5de;
+  --selection-ink: #73334b;
+  --peach-surface: #fff5e9;
+  --peach-ink: #794525;
+  --rose-ink: #783c56;
+  --warn-surface: #fff0ce;
+  --warn-ink: #704f17;
+  --success-surface: #e6f2e8;
+  --success-ink: #32583b;
+  --danger: #9c3445;
+  --patient-surface: linear-gradient(112deg, #fff0e4 8%, #fbe4eb 100%);
+  --welcome-wash: linear-gradient(148deg, #fff5e9 0%, #ffddb8 40%, #f5c3cc 78%, #f1c6d8);
+  --card-shadow: 0 2px 7px #6a3d4a09;
+  --dialog-shadow: 0 20px 65px #512a3925;
+  --scrim: #40243169;
+  --toast: #4d3040;
+}
+body.dark {
+  color-scheme: dark;
+  --canvas: #211b1f;
+  --sidebar: #292127;
+  --panel: #30272c;
+  --soft: #422f39;
+  --ink: #fff4f2;
+  --muted: #d3bdc4;
+  --line: #5d4751;
+  --field-line: #a18891;
+  --accent: #ffbfcc;
+  --primary-ink: #3f2430;
+  --focus: #ffd2aa;
+  --selection: #50313c;
+  --selection-ink: #ffcfda;
+  --peach-surface: #47342b;
+  --peach-ink: #ffd2b6;
+  --rose-ink: #ffc1d5;
+  --warn-surface: #463822;
+  --warn-ink: #ffdda0;
+  --success-surface: #293c30;
+  --success-ink: #bde4c5;
+  --danger: #ffb4bf;
+  --patient-surface: linear-gradient(112deg,#423029,#47303b);
+  --card-shadow: 0 2px 8px #10091024;
+  --toast: #75495d;
+}
+.brand b img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.badge[data-status="Confirmed"],.badge[data-status="Completed"] { background:var(--success-surface);color:var(--success-ink) }
+input,select,textarea { accent-color: var(--accent); }
+input::placeholder,textarea::placeholder { color: var(--muted); opacity:1 }
+::selection { color: #45232e; background: #ffc6ce; }
